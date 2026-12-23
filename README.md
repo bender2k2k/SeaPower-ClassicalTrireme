@@ -3,7 +3,7 @@
 The Galleys plugin (`GalleyOars.dll`) of the Classical Trireme mod: oars, crew, rig, helmsman and test of nerve. The ship itself (model, textures, sounds, mission) is distributed with the Workshop item and is not part of this repository.
 
 - **Steam Workshop:** https://steamcommunity.com/sharedfiles/filedetails/?id=3841038656
-- **Version:** 1.1.2 (Galleys plugin)
+- **Version:** 1.1.3 (Galleys plugin)
 - **Requires:** Anchor Chain, Ramming & Collisions, Boarding Parties
 - **Manual:** [docs/MANUAL.md](docs/MANUAL.md)
 

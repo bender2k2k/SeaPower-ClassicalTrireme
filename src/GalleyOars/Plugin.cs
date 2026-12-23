@@ -21,7 +21,7 @@ namespace GalleyOars
     {
         public const string Guid = "com.silvio.seapower.galleyoars";
         public const string Name = "Galleys";
-        public const string Version = "1.1.2";
+        public const string Version = "1.1.3";
         internal static ManualLogSource L;
         internal static Harmony H;
         internal static ConfigEntry<float> MinRate, SprintRate, SweepFwd, SweepAft, Lift, DriveShare;

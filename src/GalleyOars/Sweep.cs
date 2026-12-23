@@ -7,14 +7,17 @@ namespace GalleyOars
 {
     /// <summary>
     /// Oars and hulls. A galley's oars break wherever another hull passes over them (a bow sliding down her side, a ship
-    /// alongside); a galley that is ramming boats all her oars as she closes and runs in on her way, so her own survive.
+    /// alongside); a galley that is ramming or boarding boats all her oars as she closes, on both sides, and keeps them in
+    /// until her hull is clear of the other, so her own survive.
     /// </summary>
     internal static class Sweep
     {
         static float _clock;
-        static readonly Dictionary<ObjectBase, int> AutoShipped = new Dictionary<ObjectBase, int>();   // side we drew in (+1 / -1)
+        static readonly HashSet<ObjectBase> AutoShipped = new HashSet<ObjectBase>();
+        /// <summary>the oars reach about 3.5 m out from the thole: they go out again with this much water between the hulls</summary>
+        const float ClearM = 7f;
         static readonly Dictionary<(ObjectBase, ObjectBase), float> LastSay = new Dictionary<(ObjectBase, ObjectBase), float>();
-        static readonly Dictionary<ObjectBase, (ObjectBase tgt, float until)> Last = new Dictionary<ObjectBase, (ObjectBase, float)>();
+        static readonly Dictionary<ObjectBase, ObjectBase> Last = new Dictionary<ObjectBase, ObjectBase>();   // the ship she rammed or boarded, until she is clear of her
         public static void Reset() { AutoShipped.Clear(); LastSay.Clear(); Last.Clear(); _clock = 0f; }
         public static void Tick(float dt)
         {
@@ -28,41 +31,35 @@ namespace GalleyOars
                 var mt = ((Component)me).transform; Vector3 p = mt.position;
                 Vector2 ms = Ships.SizeM(me);
 
-                // the rammer boats ALL her oars as she closes and runs in on her way; they stay in until she is clear of her victim
+                // who rams or boards draws in ALL her oars as she closes; they stay in until her hull is clear of the other's
+                ObjectBase boarding = null;
                 try
                 {
-                    // ...and the same when she goes alongside to board: oars in on both sides, always
-                    var tgt = RamLink.IsRamming(me) ? RamLink.TargetOf(me) : BoardingLink.Target(me);
-                    float now = (float)GameTime.missionElapsedTime;
+                    boarding = BoardingLink.Target(me);
+                    var tgt = RamLink.IsRamming(me) ? RamLink.TargetOf(me) : boarding;
                     bool want = false;
                     if (tgt != null && !tgt.IsDestroyed)
                     {
                         Vector3 d = ((Component)tgt).transform.position - p; d.y = 0f;
-                        Vector2 ts = Ships.SizeM(tgt);
-                        if (d.magnitude < (ms.x + ts.x) * 1.5f * M2U) { want = true; Last[me] = (tgt, now + 20f); }
+                        if (d.magnitude < (ms.x + Ships.SizeM(tgt).x) * 1.5f * M2U) { want = true; Last[me] = tgt; }
                     }
-                    else if (Last.TryGetValue(me, out var l))
+                    // the attack or the fight is over (she has taken her, or let go): still side by side, the oars would go into the other hull
+                    if (!want && Last.TryGetValue(me, out var l))
                     {
-                        bool near = false;
-                        if (l.tgt != null && !l.tgt.IsDestroyed && now < l.until)
-                        {
-                            Vector3 d = ((Component)l.tgt).transform.position - p; d.y = 0f;
-                            near = d.magnitude < ((ms.x + Ships.SizeM(l.tgt).x) * 0.5f + 8f) * M2U;
-                        }
-                        if (near) want = true; else Last.Remove(me);
+                        if (l != null && !l.IsDestroyed && Hulls.GapM(p, mt.forward, ms, ((Component)l).transform.position, ((Component)l).transform.forward, Ships.SizeM(l)) < ClearM) want = true;
+                        else Last.Remove(me);
                     }
-                    bool had = AutoShipped.ContainsKey(me);
-                    if (want != had)
-                    {
-                        g.ShipOars(-1f, want); g.ShipOars(1f, want);
-                        if (want) AutoShipped[me] = 2; else AutoShipped.Remove(me);
-                    }
+                    // said again every time: a crew that has just sheered off from a head-on would put them out again
+                    if (want) { g.ShipOars(-1f, true); g.ShipOars(1f, true); AutoShipped.Add(me); }
+                    else if (AutoShipped.Remove(me)) { g.ShipOars(-1f, false); g.ShipOars(1f, false); }
                 }
                 catch { }
 
                 foreach (var o in all)
                 {
                     if (o == null || o == me || o.IsDestroyed || !(o is Vessel || o is Submarine)) continue;
+                    // the ship she is boarding, or has just boarded: her own oars are in, or being drawn in
+                    if (o == boarding || AutoShipped.Contains(me) && !RamLink.IsRamming(me) && Last.TryGetValue(me, out var mine) && mine == o) continue;
                     try
                     {
                         Vector3 q = ((Component)o).transform.position; Vector3 d = q - p; d.y = 0f;

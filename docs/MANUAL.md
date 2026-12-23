@@ -35,6 +35,7 @@ One catch and one release sound per side with oars out, in time with the stroke 
 `BepInEx\config\com.silvio.seapower.galleyoars.cfg`: stroke rates, stamina drain and recovery, AI kybernetes reaction time, alerts.
 
 ## Version history
+- Galleys plugin 1.1.3: a galley that boards keeps all her oars in for the whole boarding and until her hull is clear of the other ship (7 m of water), also after she has taken her. Before, they could go out again while still alongside, and break.
 - 1.0.2: a ramming galley boats all her oars (both sides) as she closes and runs in on her way, and keeps them in until she is clear of her victim. The test of nerve happens only in a true head-on (each bow on the other), and also when both galleys are ramming each other: the one who loses her nerve breaks off, sheers away with her oars out and takes the blow. No more sideways nudging of a ship that sheers off. A galley going alongside to board boats all her oars too. Needs Ramming & Collisions 1.1.3 and Boarding Parties 1.0.2. Galleys plugin 1.1.2.
 - 1.0.1: the plugin now starts from the Workshop copy through Anchor Chain (in 1.0.0 it did not start: sails stuck up, no oars, no mast commands). Galleys plugin 1.1.1.
 - 1.0.0: first release (Galleys plugin 1.1.0).
