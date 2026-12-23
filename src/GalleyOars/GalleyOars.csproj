@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>GalleyOars</AssemblyName>
+    <RootNamespace>GalleyOars</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+  </PropertyGroup>
+  <!-- Listed one by one: the order of the files is part of a reproducible build. -->
+  <ItemGroup>
+    <Compile Include="AnchorChainEntry.cs" />
+    <Compile Include="Defence.cs" />
+    <Compile Include="Galley.cs" />
+    <Compile Include="Kybernetes.cs" />
+    <Compile Include="Links.cs" />
+    <Compile Include="Plugin.cs" />
+    <Compile Include="Sound.cs" />
+    <Compile Include="Sweep.cs" />
+    <Compile Include="Ui.cs" />
+  </ItemGroup>
+</Project>
