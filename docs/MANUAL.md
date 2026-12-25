@@ -23,7 +23,7 @@ Anchor Chain (+ preloader), Ramming & Collisions 1.1.5+, Boarding Parties 2.1+, 
 
 ## Sails
 With Sailing 0.5.12 the sails are worked by that mod: wind, heel, braced yards, leeway, gusts, torn sails, lost masts. The Galleys plugin keeps the oars, the rowers and the masts, and tells Sailing what speed the rowers can give (crew, fatigue, broken oars).
-- **Make sail** (right-click menu, Galley): masts up in about two minutes, sails set, oars in. The rowers rest.
+- **Make sail** (right-click menu of the ship): masts up in about two minutes, sails set, oars in. The rowers rest.
 - **Clear for battle**: oars out at once, sails in, masts down.
 - Oars and sails can work together: Ship > Sail starts and stops the oars and furls the sails one by one.
 - With the wind astern or on the beam she makes about 5 knots in 10 knots of wind and 6 to 7 in 15. She does not point: closer than 78 degrees she must row.
