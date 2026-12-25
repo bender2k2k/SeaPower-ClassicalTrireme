@@ -25,6 +25,14 @@ dotnet build src/GalleyOars/GalleyOars.csproj -c Release /p:GameDir="D:\SteamLib
 
 The result is in `src/<project>/bin/Release/netstandard2.1/`. The build is deterministic: the same source, the same game and Anchor Chain versions and the same SDK give the same file. No game, BepInEx or Anchor Chain files are included here; they are read from your own installation.
 
+## Published builds
+
+The DLL on the Workshop is the one this source gives. Its SHA-256:
+
+| Version | File | SHA-256 |
+|---|---|---|
+| 1.1.3 | `GalleyOars.dll` | `888900f2374c95846ae7f7876b971233f5cc6df3f54520da741f338b3f8c94e5` |
+
 ## License
 
 [MIT](LICENSE). Sea Power is by Triassic Games and published by MicroProse; this is an unofficial mod.

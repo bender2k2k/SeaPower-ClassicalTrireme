@@ -1,5 +1,7 @@
 # Classical Trireme 1.0.2 for Sea Power
 
+Source code: https://github.com/bender2k2k/SeaPower-ClassicalTrireme
+
 A Greek trireme of the 5th century BC on the lines of the Olympias (Hellenic Navy, 1987).
 
 ## Files
