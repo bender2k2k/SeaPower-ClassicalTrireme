@@ -8,6 +8,9 @@
   <ItemGroup>
     <Compile Include="AnchorChainEntry.cs" />
     <Compile Include="Defence.cs" />
+    <Compile Include="Paint.cs" />
+    <Compile Include="Rowers.cs" />
+    <Compile Include="SailLink.cs" />
     <Compile Include="Galley.cs" />
     <Compile Include="Kybernetes.cs" />
     <Compile Include="Links.cs" />

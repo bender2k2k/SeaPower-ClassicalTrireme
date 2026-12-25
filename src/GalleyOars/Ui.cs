@@ -55,6 +55,12 @@ namespace GalleyOars
                 string mood = g.Stamina > 70f ? "fresh" : g.Stamina > 30f ? "working" : g.Stamina > 10f ? "tiring" : "exhausted";
                 m.Add(Item($"Rowers ({Galley.SkillText(g.Skill)}) {g.Stamina:0}% ({mood}), top speed {g.RowingCapKn():0.0} kn", () => { }));
             }
+            if (g.Linked)
+            {   // the sails themselves are in Ship > Sail (Sailing)
+                if (g.CanMakeSail) m.Add(Item(g.MastUp ? "Make sail (sails set, oars in)" : "Step the masts and make sail (about 2 minutes)", g.MakeSail));
+                if (g.CanClear) m.Add(Item("Clear for battle (oars out, sails in, masts down)", g.ClearForBattle));
+                return;
+            }
             if (g.CanRaise) m.Add(Item("Raise mast", g.Raise));
             if (g.CanSet) { g.SailSpeedKn(); m.Add(Item($"Set sail (wind gives ~{g.SailSpeedShown:0.0} kn on this course)", g.SetSail)); }
             if (g.CanLower) m.Add(Item("Lower mast (clear for battle)", g.Lower));

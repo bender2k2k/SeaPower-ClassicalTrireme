@@ -15,7 +15,7 @@ namespace GalleyOars
         public bool HasDown, IsSail, IsFurl, IsLines, IsMast;
     }
 
-    internal class CrewMan { public Transform T; public Quaternion Rest; public Vector3 RestPos; public bool Mirror; public float Phase, Brace; public int Role; }
+    internal class CrewMan { public Transform T; public Quaternion Rest; public Vector3 RestPos; public bool Mirror; public float Phase, Brace; public int Role, Index; }
 
     internal class Galley
     {
@@ -74,6 +74,7 @@ namespace GalleyOars
             var parts = new Dictionary<string, RigPart>(StringComparer.OrdinalIgnoreCase);
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
             {
+                if (g._rowers.Take(t, t.name.ToLowerInvariant())) continue;
                 if (t.name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 {
                     g._oars.Add(t); g._rest.Add(t.localRotation);
@@ -86,18 +87,26 @@ namespace GalleyOars
                     if (t.GetComponent<MeshFilter>() == null && t.childCount == 0) continue;
                     string n = t.name.ToLowerInvariant();
                     g._crew.Add(new CrewMan { T = t, Rest = t.localRotation, RestPos = t.localPosition, Mirror = t.localScale.x < 0f, Phase = UnityEngine.Random.Range(0f, 6.28f),
-                        Role = n.Contains("thranite") ? 1 : n.Contains("kybernetes") ? 2 : n.Contains("steer") ? 3 : n.Contains("hoplite") ? 4 : n.Contains("archer") ? 5 : n.Contains("auletes") ? 6 : 7 });
+                        Role = n.Contains("thranite") ? 1 : n.Contains("kybernetes") ? 2 : n.Contains("steer") ? 3 : n.Contains("hoplite") || n.Contains("shield") ? 4 : n.Contains("archer") ? 5 : n.Contains("auletes") ? 6 : 7 });
                 }
                 else if (t.name.StartsWith("grc_rig_", StringComparison.OrdinalIgnoreCase) && !parts.ContainsKey(t.name))
                 {
                     var p = new RigPart { T = t, Mesh = t.name, UpPos = t.localPosition, UpRot = t.localRotation };
                     string n = t.name.ToLowerInvariant();
-                    p.IsSail = n.EndsWith("_sail"); p.IsFurl = n.EndsWith("_furl"); p.IsLines = n.EndsWith("_lines"); p.IsMast = n.EndsWith("_mast");
+                    p.IsSail = n.EndsWith("_sail") || n.Contains("_set_"); p.IsFurl = n.EndsWith("_furl") || n.Contains("_furled_"); p.IsLines = n.EndsWith("_lines"); p.IsMast = n.EndsWith("_mast");
                     parts[t.name] = p;
                 }
             }
             if (g._oars.Count == 0 && parts.Count == 0) return null;
             g._broken = new bool[g._oars.Count];
+            // a hoplite and his shield are two models in the same place: they come and go together
+            var places = new List<Vector3>();
+            foreach (var c in g._crew)
+            {
+                if (c.Role != 4) continue;
+                int at = places.FindIndex(q => (q - c.RestPos).sqrMagnitude < 1e-8f); if (at < 0) { at = places.Count; places.Add(c.RestPos); }
+                c.Index = at; c.Phase = at * 1.7f;
+            }
             g._rig.AddRange(parts.Values);
             g.ReadIni(parts);
             if (g.Vessel != null)
@@ -163,7 +172,92 @@ namespace GalleyOars
         public void Lower() { if (CanLower) { State = RigState.Lowering; Ui.Alert(Unit, "Lowering the mast"); } }
         public void SetSail() { if (CanSet) { State = RigState.Setting; Ui.Alert(Unit, "Setting sail"); } }
         public void Furl() { if (CanFurl) { State = RigState.Furling; Ui.Alert(Unit, "Furling the sail"); } }
-        public bool UnderSail => State == RigState.Sailing || State == RigState.Setting || State == RigState.Furling;
+        /// <summary>The oars are in and she goes by the wind.</summary>
+        public bool UnderSail => _link != null ? !_link.Oars : State == RigState.Sailing || State == RigState.Setting || State == RigState.Furling;
+
+        // ---------------------------------------------------------------- with Sailing: she has the sails, we have the masts and the oars
+        SailLink _link; bool _linked, _sailWhenUp, _downWhenIn; float _aiSail; float _nextLink;
+        public bool Linked => _link != null;
+        public bool MastUp => _mast >= 0.999f;
+        public bool CanMakeSail => HasRig && Linked && (State == RigState.Stowed || State == RigState.Stepped && _link.Furled);
+        public bool CanClear => HasRig && Linked && (State == RigState.Raising || State == RigState.Stepped);
+
+        /// <summary>One order for the whole: masts up, sails set, oars in.</summary>
+        public void MakeSail()
+        {
+            if (!CanMakeSail) return;
+            _downWhenIn = false; _sailWhenUp = true;
+            if (State == RigState.Stowed) { State = RigState.Raising; Ui.Alert(Unit, "Stepping the masts to make sail"); }
+        }
+
+        /// <summary>One order for the whole: oars out, sails in, masts down.</summary>
+        public void ClearForBattle()
+        {
+            if (!CanClear) return;
+            _sailWhenUp = false; _downWhenIn = true;
+            _link.Oars = true; if (!_link.Furled) _link.Furled = true;
+            if (State == RigState.Raising) { State = RigState.Lowering; _downWhenIn = false; }
+            Ui.Alert(Unit, "Clear for battle: oars out, sails in, masts down");
+        }
+
+        /// <summary>Hand the rig over to Sailing (masts up, everything square and full size), or take it back.</summary>
+        void SetRig(bool up)
+        {
+            if (!up) { _link.RigDown = true; ApplyRig(); return; }
+            _theirs = false; ApplyRig();
+            foreach (var p in _rig) if (p.IsSail && p.T != null) p.T.localScale = Vector3.one;
+            _link.RigUp(); _theirs = true; ApplyRig();
+        }
+        bool _theirs;
+
+        void TickLink(float dt)
+        {
+            if (_link == null)
+            {
+                if ((_nextLink -= dt) > 0f) return; _nextLink = 1f;
+                _link = SailLink.Of(Unit); if (_link == null) return;
+                if (!_linked)
+                {
+                    _linked = true; Plugin.L.LogWarning($"Galley {Name}: her sails are worked by Sailing");
+                    bool sail = State == RigState.Sailing; if (sail) State = RigState.Stepped;
+                    SetRig(MastUp); if (_link.Oars == sail) _link.Oars = !sail; if (_link.Furled == sail) _link.Furled = !sail;
+                    _sail = 0f;
+                }
+            }
+            OarState(out float power, out _);
+            _link.OarKn = Mathf.Max(0.4f, RowingCapKn() * Mathf.Max(0.12f, power));
+            bool up = MastUp && State == RigState.Stepped;
+            if (_link.RigDown == up) SetRig(up);
+            if (up && _sailWhenUp) { _sailWhenUp = false; if (_link.Furled) _link.Furled = false; _link.Oars = false; }
+            if (_downWhenIn && _link.Furled && _link.Set < 0.03f && State == RigState.Stepped) { _downWhenIn = false; State = RigState.Lowering; _link.RigDown = true; }
+            if (!Unit.IsPlayerObject) AiSail(dt);
+        }
+
+        /// <summary>An AI galley on passage spares her rowers when the wind serves; with an enemy near she fights with her masts down.</summary>
+        void AiSail(float dt)
+        {
+            if ((_aiSail -= dt) > 0f || !HasRig) return; _aiSail = 10f;
+            float near = float.MaxValue; Vector3 p = ((Component)Unit).transform.position;
+            foreach (var o in Singleton<ObjectsManager>.Instance._listOfAllUnits)
+            {
+                if (o == null || o.IsDestroyed || !(o is Vessel) || o._taskforce != Globals._playerTaskforce && o._taskforce != Globals._enemyTaskforce || o._taskforce == Unit._taskforce) continue;
+                near = Mathf.Min(near, (((Component)o).transform.position - p).magnitude * Constants.UNITY_TO_METER);
+            }
+            if (near < 5500f || RamLink.IsRamming(Unit)) { if (State == RigState.Stepped || State == RigState.Raising) ClearForBattle(); return; }
+            if (!Plugin.AiSails.Value || near < 11000f || _downWhenIn || _sailWhenUp) return;
+            bool serves = _link.Twa > 100f && _link.WindKn > 7f && _link.WindKn < 24f, moving = Mathf.Abs(Unit._velocityInKnots) > 1f;
+            if (serves && moving && CanMakeSail) MakeSail();
+            else if (State == RigState.Stepped && !_link.Oars && (_link.Twa < 82f || _link.WindKn < 4f)) { _link.Oars = true; if (!_link.Furled) _link.Furled = true; }
+        }
+
+        bool _dmg; float _dmgLook;
+        /// <summary>The game shows her damaged model: the men and the rig of the sound one stay away.</summary>
+        bool Damaged()
+        {
+            if (Time.unscaledTime < _dmgLook) return _dmg; _dmgLook = Time.unscaledTime + 0.3f; _dmg = _wrecked;
+            var l = Unit._obp._damageObjects; if (!_dmg && l != null) foreach (var o in l) if (o != null && o.activeSelf && o.name.IndexOf("hull_d", StringComparison.OrdinalIgnoreCase) >= 0) { _dmg = true; break; }
+            return _dmg;
+        }
 
         // ---------------------------------------------------------------- per frame
         public void Tick(float dt)
@@ -177,6 +271,7 @@ namespace GalleyOars
                 case RigState.Furling: _sail = Mathf.MoveTowards(_sail, 0f, dt / Mathf.Max(1f, _sailSec)); if (_sail <= 0f) { State = RigState.Stepped; Ui.Alert(Unit, "Sail furled: rowing"); } break;
             }
             if (_mast + 10f * _sail != before) ApplyRig();
+            TickLink(dt);
             UpdateRowers(dt);
             ApplyEffects();
             AnimateOars(dt);
@@ -187,6 +282,7 @@ namespace GalleyOars
         void AnimateCrew(float dt)
         {
             if (_crew.Count == 0) return;
+            bool damaged = Damaged();
             var u = Unit; bool sinking = u.Compartments != null && u.Compartments._isSinking;
             float time = (float)GameTime.missionElapsedTime;
             float rudder = 0f; try { if (Vessel != null) rudder = Vessel.getCurrentRudderAngle(); } catch { }
@@ -203,7 +299,6 @@ namespace GalleyOars
             }
             catch { }
             float M2U = Constants.METER_TO_UNITY;
-            int h = 0;
             foreach (var c in _crew)
             {
                 if (c.T == null) continue;
@@ -221,7 +316,7 @@ namespace GalleyOars
                     case 3: c.T.localRotation = c.Rest * Quaternion.AngleAxis((c.Mirror ? -1f : 1f) * rudder * 1.2f, Vector3.up); break;
                     case 4: // hoplites: as many as the boarding party has men; they crouch before the blow
                     {
-                        bool vis = men < 0 || h < men; h++;
+                        bool vis = !damaged && (men < 0 || c.Index < men);
                         if (c.T.gameObject.activeSelf != vis) c.T.gameObject.SetActive(vis);
                         c.Brace = Mathf.MoveTowards(c.Brace, brace ? 1f : 0f, dt * 1.5f);
                         float sway = Mathf.Sin(time * 0.6f + c.Phase) * 2.5f;
@@ -239,18 +334,23 @@ namespace GalleyOars
 
         void ApplyRig()
         {
+            bool n0(RigPart p, string mast) => !p.IsLines && p.Mesh.IndexOf(mast, StringComparison.OrdinalIgnoreCase) >= 0 && _link.Lost(mast);
+            if (_mast < 0.999f) _theirs = false;
+            bool theirs = _link != null && _theirs;            // masts up: yards and sails are Sailing's from here on
             float tm = Smooth(_mast / 0.7f), ty = Smooth((_mast - 0.55f) / 0.45f);
             foreach (var p in _rig)
             {
                 if (p.T == null) continue;
-                if (p.HasDown)
+                if (p.HasDown && !theirs)
                 {
                     float t = p.IsMast ? tm : ty;
                     p.T.localPosition = Vector3.Lerp(p.DownPos, p.UpPos, t);
                     p.T.localRotation = Quaternion.Slerp(p.DownRot, p.UpRot, t);
                 }
                 bool vis = true;
-                if (p.IsLines) vis = _mast >= 0.999f;
+                if (_link != null && (n0(p, "main") || n0(p, "fore") || p.IsLines && (_link.Lost("main") || _link.Lost("fore")))) vis = false;     // carried away
+                else if (p.IsLines) vis = _mast >= 0.999f;
+                else if (theirs && (p.IsSail || p.IsFurl)) continue;
                 else if (p.IsSail) { vis = _sail > 0.01f; p.T.localScale = new Vector3(1f, Mathf.Max(0.02f, _sail), 1f); }
                 else if (p.IsFurl) vis = _sail < 0.5f;
                 if (p.T.gameObject.activeSelf != vis) p.T.gameObject.SetActive(vis);
@@ -322,15 +422,15 @@ namespace GalleyOars
             float cfs, cfc, cfh, cff; CrewFactors(out cfs, out cfc, out cfh, out cff);
             if (_oars.Count > 0 && _sprintKn > 0f) cap = Mathf.Min(_baseMaxKn * Mathf.Max(1f, cfs), RowingCapKn() * Mathf.Max(0.12f, power));
             if (State == RigState.Sailing) cap = Mathf.Max(0.5f, Mathf.Min(_baseMaxKn, SailSpeedKn()));
-            Vessel.VP._maxForwardVelocityInKnots = cap;
+            if (_link == null) Vessel.VP._maxForwardVelocityInKnots = cap;      // otherwise Sailing sets her speed, from the oars and the wind
             Vessel.VP._rudderForce = _baseRudder * Mathf.Lerp(1f, _sailRudder, _mast) * (1f - 0.6f * imb) * (_oars.Count > 0 && !UnderSail ? cfh * SpeedHelm(cfh) : 1f);
             if (_baseTurnRate > 0f) Vessel.VP._rudderTurnRate = _baseTurnRate * (_oars.Count > 0 ? Mathf.Lerp(1f, cfh, 0.7f) : 1f);
             var sd = Unit._sensorData;
             if (sd != null && _baseVisual > 0f)
             {
-                float vf = Mathf.Lerp(1f, Mathf.Sqrt(_sailVisual), _mast) * Mathf.Lerp(1f, Mathf.Sqrt(_sailVisual), _sail);
+                float vf = Mathf.Lerp(1f, Mathf.Sqrt(_sailVisual), _mast) * Mathf.Lerp(1f, Mathf.Sqrt(_sailVisual), _link != null ? _link.Set : _sail);
                 sd._visualIdentificationRange = _baseVisual * vf;
-                if (_baseSide > 0f) sd._sideAreaM2 = _baseSide + 100f * _sail;
+                if (_baseSide > 0f) sd._sideAreaM2 = _baseSide + 100f * (_link != null ? _link.Set : _sail);
             }
         }
 
@@ -392,7 +492,9 @@ namespace GalleyOars
             return n;
         }
 
-        bool _wrecked;
+        bool _wrecked; float _breachSide = 1f;
+        readonly Rowers _rowers = new Rowers();
+        public void Free() => _rowers.Free();
         /// <summary>A disabled galley: about half of the oars broken, the rest trailing at odd angles.</summary>
         public void Wreck()
         {
@@ -400,7 +502,11 @@ namespace GalleyOars
             MirrorDamage();
             for (int i = 0; i < _oars.Count; i++)
             {
-                var tr = _oars[i]; if (tr == null || _broken[i]) continue;
+                var tr = _oars[i]; if (tr == null) continue;
+                // the thole pins and the benches of the breach are gone, and their oars with them
+                Vector3 at = ((Component)Unit).transform.InverseTransformPoint(tr.position);
+                if (at.x * _breachSide > 0f && Mathf.Abs(at.z * Constants.UNITY_TO_METER - 0.2f) < 2.35f) { _broken[i] = true; tr.gameObject.SetActive(false); continue; }
+                if (_broken[i]) continue;
                 if (UnityEngine.Random.value < 0.55f) { _broken[i] = true; tr.localScale = new Vector3(UnityEngine.Random.Range(0.2f, 0.5f), 1f, 1f); }
                 tr.localRotation = Quaternion.AngleAxis(UnityEngine.Random.Range(-40f, 30f), Vector3.up) * Quaternion.AngleAxis(UnityEngine.Random.Range(-14f, 6f), _liftAxis[i]) * _rest[i];
             }
@@ -430,6 +536,7 @@ namespace GalleyOars
                     for (int i = 0; i < Unit.Compartments._compartmentsCount; i++) { port += Unit.Compartments._portCompartments[i]._currentFlooding; stbd += Unit.Compartments._starboardCompartments[i]._currentFlooding; }
                     side = stbd >= port ? 1f : -1f;
                 }
+                _breachSide = side >= 0f ? 1f : -1f;
                 if (side >= 0f) return;
                 int n = 0;
                 foreach (var go in Unit._obp._damageObjects)
@@ -460,7 +567,7 @@ namespace GalleyOars
             if (_oars.Count == 0) return;
             var u = Unit;
             bool sinking = u.Compartments != null && u.Compartments._isSinking;
-            if (sinking) { Wreck(); Sound.Silence(this); return; }
+            if (sinking) { Wreck(); Sound.Silence(this); _rowers.Tick(u, false, false, 0f, 0.45f); return; }
             Vector3 p = ((Component)u).transform.position; float fwd = 1f;
             if (_hasLast) { Vector3 dv = p - _lastPos; if (dv.sqrMagnitude > 1e-12f && Vector3.Dot(dv, ((Component)u).transform.forward) < 0f) fwd = -1f; }
             _lastPos = p; _hasLast = true;
@@ -485,6 +592,8 @@ namespace GalleyOars
             _curYaw = yaw; _rowingNow = rowing;
             if (UnderSail) lift = Mathf.Lerp(8f, lift, _amp);   // oars held clear of the water under sail
             for (int s = 0; s < 2; s++) _shipped[s] = Mathf.MoveTowards(_shipped[s], _shipOrder[s] ? 1f : 0f, dt / 2.5f);
+            _rowers.Tick(u, !Damaged(), rowing && _amp > 0.35f && _shipped[0] < 0.4f && _shipped[1] < 0.4f, _phase, ds);
+            if (_rowers.Any && !_rowers.Seen) return;                 // too far off for the eye to follow an oar
             for (int i = 0; i < _oars.Count; i++)
             {
                 var t = _oars[i]; if (t == null || _broken[i]) continue;

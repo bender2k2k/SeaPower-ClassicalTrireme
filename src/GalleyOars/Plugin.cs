@@ -21,12 +21,13 @@ namespace GalleyOars
     {
         public const string Guid = "com.silvio.seapower.galleyoars";
         public const string Name = "Galleys";
-        public const string Version = "1.1.3";
+        public const string Version = "1.2.0";
         internal static ManualLogSource L;
         internal static Harmony H;
         internal static ConfigEntry<float> MinRate, SprintRate, SweepFwd, SweepAft, Lift, DriveShare;
         internal static ConfigEntry<string> MeshPrefix;
         internal static ConfigEntry<bool> SoundOn, AulosOn, PaeanOn;
+        internal static ConfigEntry<int> SmoothRowers; internal static ConfigEntry<bool> FineTextures, AiSails;
         internal static ConfigEntry<float> SoundVolume, AulosVolume;
         internal static ConfigEntry<bool> Stamina, RowerAlerts;
         internal static ConfigEntry<float> SprintDrainPerMin, CruiseDrainPerMin, RestPerMin, SailRestPerMin, LagGreen;
@@ -52,6 +53,9 @@ namespace GalleyOars
             AulosOn = Config.Bind("Sound", "Aulos", true, "The aulos player sets the stroke.");
             AulosVolume = Config.Bind("Sound", "AulosVolume", 0.35f, "Volume of the aulos (0-1).");
             PaeanOn = Config.Bind("Sound", "Paean", true, "The crew sings the paean as she goes in to ram.");
+            SmoothRowers = Config.Bind("Performance", "SmoothRowers", 2, "Of how many ships near the camera the rowers move without steps (0: none).");
+            FineTextures = Config.Bind("Performance", "FineTextures", true, "Smaller copies of the textures for distant ships, and the relief of planks and cloth.");
+            AiSails = Config.Bind("Sails", "AiSails", true, "AI galleys step the mast and sail when the wind serves and no enemy is near (needs Sailing); they lower it when one comes.");
             RowerAlerts = Config.Bind("Rowers", "Alerts", true, "Messages when the rowers tire or recover.");
             H = new Harmony("com.silvio.seapower.galleyoars");
             Avoidance.Install(H);
@@ -77,7 +81,7 @@ namespace GalleyOars
                 var om = Singleton<ObjectsManager>.Instance;
                 if (om == null || om._listOfAllUnits == null || om._listOfAllUnits.Count == 0) { if (Galleys.Count > 0) { Galleys.Clear(); _plain.Clear(); } return; }
                 object key = Globals._playerTaskforce;
-                if (!ReferenceEquals(key, _mission)) { _mission = key; Galleys.Clear(); _plain.Clear(); Ships.Reset(); Kybernetes.Reset(); Defence.Reset(); Sweep.Reset(); Ui.InstallOnce(Plugin.H); }
+                if (!ReferenceEquals(key, _mission)) { _mission = key; foreach (var x in Galleys.Values) x.Free(); Galleys.Clear(); _plain.Clear(); Ships.Reset(); Kybernetes.Reset(); Defence.Reset(); Sweep.Reset(); Ui.InstallOnce(Plugin.H); }
                 _scan -= Time.unscaledDeltaTime;
                 if (_scan <= 0f) { _scan = 2f; Scan(om); }
                 float dt = GameTime.deltaTime;
@@ -89,7 +93,7 @@ namespace GalleyOars
                     if (g.Unit == null || g.Root == null || g.Unit.IsDestroyed) { try { if (g.Unit != null) g.Wreck(); } catch { } (dead ??= new List<ObjectBase>()).Add(kv.Key); continue; }
                     try { g.Tick(dt); } catch (Exception e) { Plugin.L.LogError("Galley " + g.Name + ": " + e); (dead ??= new List<ObjectBase>()).Add(kv.Key); }
                 }
-                if (dead != null) foreach (var d in dead) Galleys.Remove(d);
+                if (dead != null) foreach (var d in dead) { if (Galleys.TryGetValue(d, out var x)) x.Free(); Galleys.Remove(d); }
                 Defence.Tick(dt);
                 Sweep.Tick(dt);
             }
@@ -103,7 +107,7 @@ namespace GalleyOars
                 if (u == null || u.IsDestroyed || Galleys.ContainsKey(u) || _plain.Contains(u)) continue;
                 var g = Galley.TryCreate(u);
                 if (g == null) { if (u._obp != null && u._obp._lod0Parent != null) _plain.Add(u); continue; }
-                Galleys[u] = g;
+                Galleys[u] = g; Paint.Ship(u);
                 Plugin.L.LogWarning($"Galley found: {g.Name} - {g.OarCount} oars, {g.RigCount} rig parts, rig {g.State}");
             }
         }
