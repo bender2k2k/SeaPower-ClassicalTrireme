@@ -31,7 +31,7 @@ The DLL on the Workshop is the one this source gives. Its SHA-256:
 
 | Version | File | SHA-256 |
 |---|---|---|
-| 1.2.0 | `GalleyOars.dll` | `8ad5b28b6e50b57cbfb9ca57b238e02bb425135d9b98c5ee37032bb05c102180` |
+| 1.2.0 | `GalleyOars.dll` | `b21ce72fc84a78e8a1bbfff681cf0969d83d8d47e8f641dfe8fc63b1cb06ef32` |
 | 1.1.3 | `GalleyOars.dll` | `888900f2374c95846ae7f7876b971233f5cc6df3f54520da741f338b3f8c94e5` |
 
 ## License

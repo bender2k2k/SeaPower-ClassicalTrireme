@@ -70,7 +70,7 @@ namespace GalleyOars
             var obp = u._obp; if (obp == null || obp._lod0Parent == null) return null;
             var root = obp._lod0Parent.transform;
             var g = new Galley { Unit = u, Vessel = u as Vessel, Root = root, Name = u.getUIDAndName() };
-            string prefix = Plugin.MeshPrefix.Value;
+            string prefix = (Plugin.MeshPrefix.Value ?? "").TrimEnd('_'); if (prefix.Length == 0) prefix = "grc_oar";      // one mesh for all the banks, or grc_oar_<bank>
             var parts = new Dictionary<string, RigPart>(StringComparer.OrdinalIgnoreCase);
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
             {
@@ -255,7 +255,7 @@ namespace GalleyOars
         bool Damaged()
         {
             if (Time.unscaledTime < _dmgLook) return _dmg; _dmgLook = Time.unscaledTime + 0.3f; _dmg = _wrecked;
-            var l = Unit._obp._damageObjects; if (!_dmg && l != null) foreach (var o in l) if (o != null && o.activeSelf && o.name.IndexOf("hull_d", StringComparison.OrdinalIgnoreCase) >= 0) { _dmg = true; break; }
+            var l = Unit._obp._damageObjects; if (!_dmg && l != null) foreach (var o in l) if (o != null && o.activeInHierarchy && o.name.IndexOf("hull_d", StringComparison.OrdinalIgnoreCase) >= 0) { _dmg = true; break; }
             return _dmg;
         }
 
